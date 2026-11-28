@@ -1,957 +1,908 @@
-campusflow/
+campusview/
 ├── package.json
 ├── server.js
-├── Dockerfile
-├── render.yaml
+├── .env.example
 ├── .gitignore
 └── public/
     ├── index.html
+    ├── proxy.html
     ├── styles.css
     └── app.js
 {
-  "name": "campusflow",
+  "name": "campusview",
   "version": "1.0.0",
   "private": true,
-  "description": "CampusFlow fictional school portal and safe proxy demo",
+  "description": "Fictional school portal and safe web proxy demonstration",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"
-  },
-  "dependencies": {
-    "express": "^5.1.0"
-  }
-}
-
 const express = require("express");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
 const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.disable("x-powered-by");
-app.use(express.json({ limit: "10kb" }));
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'",
+        "https://fonts.googleapis.com"],
+      fontSrc: ["'self'", "https://fonts.gstatic.com"],
+      imgSrc: ["'self'", "data:"],
+      frameAncestors: ["'none'"]
+    }
+  }
+}));
 
-const DEMO_PAGES = {
-  home: {
-    title: "Welcome to CampusFlow",
-    category: "Home",
-    description: "Your interactive demo browser is ready.",
+app.use(express.json({ limit: "10kb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+app.use("/api", rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false
+}));
+
+// Fictional demonstration destinations.
+// No external website fetching or arbitrary proxying.
+const destinations = {
+  "example.com": {
+    title: "Example Internet",
+    category: "Web demonstration",
+    description:
+      "A sample destination demonstrating URL resolution.",
+    color: "#7c6cff",
     content: [
-      "Explore the CampusFlow demonstration.",
-      "This page is served directly by the local application.",
-      "No external websites are fetched."
+      "Welcome to the CampusView demo.",
+      "Your URL was successfully processed.",
+      "This page is generated locally by the backend."
     ]
   },
-  science: {
-    title: "Science Discovery",
-    category: "Learning",
-    description: "Explore the world of science.",
+  "example.org": {
+    title: "Example Organization",
+    category: "Educational resources",
+    description:
+      "A fictional educational destination for testing.",
+    color: "#19b8a5",
     content: [
-      "Welcome to Science Discovery.",
-      "Learn about space, energy, biology, and technology.",
-      "Demo lesson: Light travels at approximately 300,000 kilometers per second in a vacuum."
+      "Explore the educational demo.",
+      "The backend successfully matched your hostname.",
+      "No external website was accessed."
     ]
   },
-  library: {
-    title: "Digital Library",
-    category: "Resources",
-    description: "A fictional digital learning library.",
-    content: [
-      "Browse your digital learning resources.",
-      "Featured topic: The history of the internet.",
-      "The World Wide Web became publicly available in 1991."
-    ]
-  },
-  games: {
-    title: "Game Lab",
+  "video.test": {
+    title: "Campus Media",
     category: "Entertainment",
-    description: "A safe, fictional entertainment demo.",
+    description:
+      "A fictional entertainment streaming destination.",
+    color: "#fa6698",
     content: [
-      "Welcome to Game Lab.",
-      "This is a sample content page.",
-      "Try navigating between the available demo destinations."
+      "Welcome to Campus Media.",
+      "This is a demonstration streaming landing page.",
+      "No actual video service is being proxied."
     ]
   }
 };
 
-app.use(express.static(path.join(__dirname, "public")));
-
-app.get("/api/status", (req, res) => {
-  res.json({
-    status: "online",
-    application: "CampusFlow",
-    mode: "safe-demo"
-  });
-});
-
-app.get("/api/pages", (req, res) => {
-  res.json(
-    Object.entries(DEMO_PAGES).map(([id, page]) => ({
-      id,
-      title: page.title,
-      category: page.category
-    }))
-  );
-});
-
-app.get("/api/page/:id", (req, res) => {
-  const page = DEMO_PAGES[req.params.id];
-
-  if (!page) {
-    return res.status(404).json({
-      error: "Destination not available",
-      message: "Choose one of the approved CampusFlow demo pages."
-    });
-  }
-
-  res.json({
-    success: true,
-    page: {
-      ...page,
-      servedBy: "CampusFlow local demo server"
-    }
-  });
-});
-
-// All other paths return the landing application.
-app.get("*", (req, res) => {
+app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+app.get("/proxy", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "proxy.html"));
+});
+
+app.get("/health", (req, res) => {
+  res.json({
+    status: "online",
+    application: "CampusView"
+  });
+});
+
+app.post("/api/resolve", (req, res) => {
+  const input = req.body?.url;
+
+  if (typeof input !== "string" || input.length > 2048) {
+    return res.status(400).json({
+      error: "Please enter a valid URL."
+    });
+  }
+
+  let parsed;
+
+  try {
+    const normalized = /^https?:\/\//i.test(input)
+      ? input
+      : `https://${input}`;
+
+    parsed = new URL(normalized);
+  } catch {
+    return res.status(400).json({
+      error: "That URL could not be understood."
+    });
+  }
+
+  if (
+    !["http:", "https:"].includes(parsed.protocol) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.port
+  ) {
+    return res.status(400).json({
+      error: "Unsupported URL format."
+    });
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  const destination = destinations[hostname];
+
+  if (!destination) {
+    return res.status(403).json({
+      error: "This demonstration destination is not on the approved list.",
+      allowed: Object.keys(destinations)
+    });
+  }
+
+  return res.json({
+    success: true,
+    hostname,
+    requestedPath: parsed.pathname,
+    destination
+  });
+});
+
+app.use((req, res) => {
+  res.status(404).send("Page not found.");
+});
+
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`CampusFlow running on port ${PORT}`);
+  console.log(`CampusView running on port ${PORT}`);
+  console.log(`Open http://localhost:${PORT}`);
 });
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#111126">
-  <meta name="description" content="CampusFlow interactive web demo">
-  <title>CampusFlow — Student Portal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11182d">
+  <title>Northstar Academy | Student Portal</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
+<body class="portal-body">
 
-  <main id="portal" class="screen">
-    <nav class="topbar">
-      <a class="brand" href="/">
-        <span class="brand-icon">✦</span>
-        CampusFlow
-      </a>
-      <span class="demo-label">FICTIONAL STUDENT PORTAL</span>
-    </nav>
+  <nav class="portal-nav">
+    <a href="/" class="brand">
+      <span class="brand-icon">✦</span>
+      Northstar Academy
+    </a>
+    <span class="demo-tag">FICTIONAL DEMO</span>
+  </nav>
 
-    <section class="hero">
-      <div class="eyebrow">✦ YOUR DIGITAL CAMPUS</div>
-      <h1>Learning starts<br>with <span>curiosity.</span></h1>
-      <p>Welcome to your digital campus. Discover resources,
-        explore ideas, and make something amazing today.</p>
+  <main class="portal-main">
+    <section class="portal-hero">
+      <div class="eyebrow">YOUR DIGITAL CAMPUS</div>
+
+      <h1>Learning starts<br>
+        <span class="gradient-text">with curiosity.</span>
+      </h1>
+
+      <p>
+        Welcome to your fictional student resource center.
+        Explore learning resources, campus updates, and
+        digital experiences.
+      </p>
 
       <div class="portal-actions">
-        <button id="enterButton" class="primary-button">
-          Enter CampusFlow <span>→</span>
-        </button>
-        <span class="small-note">Demo environment · No login required</span>
+        <a href="/proxy" class="primary-btn">
+          Open Digital Library <span>→</span>
+        </a>
+        <span class="redirect-note">
+          Your digital library is ready.
+        </span>
       </div>
     </section>
 
-    <section class="dashboard">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">YOUR CAMPUS</span>
-          <h2>Explore your world</h2>
-        </div>
-        <span class="live-dot">● Online demo</span>
-      </div>
+    <section class="portal-cards">
+      <article class="portal-card">
+        <span class="card-emoji">📚</span>
+        <h3>Learning Hub</h3>
+        <p>Discover digital learning resources.</p>
+      </article>
 
-      <div class="course-grid">
-        <article class="course-card purple">
-          <div class="course-icon">🔬</div>
-          <span>01 / DISCOVER</span>
-          <h3>Science Lab</h3>
-          <p>Explore fascinating discoveries.</p>
-        </article>
+      <article class="portal-card">
+        <span class="card-emoji">🎨</span>
+        <h3>Creative Studio</h3>
+        <p>Explore creative projects and ideas.</p>
+      </article>
 
-        <article class="course-card orange">
-          <div class="course-icon">📚</div>
-          <span>02 / EXPLORE</span>
-          <h3>Digital Library</h3>
-          <p>Ideas worth discovering.</p>
-        </article>
-
-        <article class="course-card green">
-          <div class="course-icon">🎮</div>
-          <span>03 / CREATE</span>
-          <h3>Game Lab</h3>
-          <p>Welcome to your creative space.</p>
-        </article>
-      </div>
+      <article class="portal-card">
+        <span class="card-emoji">🌐</span>
+        <h3>Digital Library</h3>
+        <p>Explore our interactive web demonstration.</p>
+      </article>
     </section>
 
-    <footer class="footer">
-      CampusFlow © 2026 · Fictional demonstration project
+    <footer class="portal-footer">
+      Northstar Academy is a fictional project.
+      No student accounts or credentials are collected.
     </footer>
   </main>
 
-  <section id="redirect" class="screen centered hidden">
-    <div class="redirect-card">
-      <div class="spinner"></div>
-      <div class="eyebrow">CAMPUSFLOW CONNECTION</div>
-      <h1>Getting things <span>ready.</span></h1>
-      <p>Taking you to your interactive demo browser.</p>
-      <div class="progress-track">
-        <div id="progress" class="progress-fill"></div>
-      </div>
-      <p id="countdown" class="small-note">Opening in 3 seconds...</p>
-      <button id="continueButton" class="primary-button">
-        Continue now →
-      </button>
-      <button id="backButton" class="text-button">
-        Back to campus
-      </button>
-    </div>
-  </section>
+  <script>
+    // Demonstration redirect.
+    // Visitors can also use the button to navigate immediately.
+    window.setTimeout(() => {
+      window.location.assign("/proxy");
+    }, 5000);
+  </script>
 
-  <section id="browser" class="screen browser-screen hidden">
-    <nav class="browser-nav">
-      <a class="brand" href="/">
-        <span class="brand-icon">✦</span> CampusFlow
-      </a>
-      <span class="secure-label">● LOCAL DEMO MODE</span>
-    </nav>
-
-    <div class="browser-container">
-      <header class="browser-heading">
-        <div class="eyebrow">YOUR CREATIVE SPACE</div>
-        <h1>Explore <span>anything.</span></h1>
-        <p>Discover the sample destinations inside CampusFlow.</p>
-      </header>
-
-      <div class="search-box">
-        <span class="search-icon">⌕</span>
-        <input id="searchInput"
-          type="text"
-          placeholder="Enter a demo destination..."
-          autocomplete="off">
-        <button id="searchButton">Explore →</button>
-      </div>
-
-      <div class="suggestions">
-        <span>TRY:</span>
-        <button data-page="home">Home</button>
-        <button data-page="science">Science</button>
-        <button data-page="library">Library</button>
-        <button data-page="games">Game Lab</button>
-      </div>
-
-      <section class="viewer">
-        <div class="viewer-top">
-          <div class="window-dots">
-            <i></i><i></i><i></i>
-          </div>
-          <div id="addressDisplay" class="address-display">
-            campusflow.local/home
-          </div>
-          <span class="demo-tag">DEMO</span>
-        </div>
-
-        <div id="viewerContent" class="viewer-content">
-          <div class="welcome-icon">✦</div>
-          <span class="eyebrow">WELCOME TO CAMPUSFLOW</span>
-          <h2>Your next discovery awaits.</h2>
-          <p>Choose one of the destinations above to get started.</p>
-        </div>
-      </section>
-
-      <div class="browser-bottom">
-        <span>✦ Powered by CampusFlow</span>
-        <span>Only local demonstration pages are available.</span>
-      </div>
-    </div>
-  </section>
-
-  <div id="toast" class="toast hidden"></div>
-  <script src="/app.js"></script>
 </body>
 </html>
 
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 :root {
-  --bg: #101020;
-  --panel: #19192e;
-  --text: #f7f5ff;
-  --muted: #a5a3bc;
-  --purple: #a78bfa;
-  --pink: #f472b6;
+  --bg: #101426;
+  --panel: #191f36;
+  --text: #f7f8ff;
+  --muted: #a0a9c2;
+  --purple: #9075ff;
+  --border: rgba(255,255,255,.09);
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
-  min-height: 100vh;
   background: var(--bg);
   color: var(--text);
   font-family: 'DM Sans', sans-serif;
-  overflow-x: hidden;
 }
 
-button, input { font: inherit; }
-button { cursor: pointer; }
-
-.ambient {
-  position: fixed;
-  width: 420px;
-  height: 420px;
-  border-radius: 50%;
-  filter: blur(120px);
-  opacity: .15;
-  pointer-events: none;
-  z-index: -1;
+a {
+  color: inherit;
+  text-decoration: none;
 }
 
-.ambient-one {
-  background: #8b5cf6;
-  top: -180px;
-  left: -150px;
-}
-
-.ambient-two {
-  background: #ec4899;
-  right: -200px;
-  bottom: -180px;
-}
-
-.screen {
-  width: min(1120px, calc(100% - 40px));
-  margin: auto;
-  animation: appear .6s ease both;
-}
-
-.hidden { display: none !important; }
-
-@keyframes appear {
-  from { opacity: 0; transform: translateY(15px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-9px); }
-}
-
-.topbar, .browser-nav {
-  height: 86px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid #ffffff12;
+button, input {
+  font: inherit;
 }
 
 .brand {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
   display: flex;
   align-items: center;
   gap: 10px;
-  text-decoration: none;
-  color: white;
-  font: 700 21px 'Space Grotesk', sans-serif;
+  font-size: 19px;
 }
 
 .brand-icon {
+  width: 35px;
+  height: 35px;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  background: linear-gradient(135deg, #a78bfa, #ec4899);
-  border-radius: 12px;
-  color: white;
+  background: linear-gradient(135deg,#9679ff,#ec77c8);
+  border-radius: 11px;
 }
 
-.demo-label, .eyebrow, .secure-label {
+.portal-body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 75% 15%,#40336a 0,transparent 45%),
+    radial-gradient(ellipse at 5% 85%,#173e52 0,transparent 40%),
+    #11182d;
+}
+
+.portal-nav, .main-nav {
+  height: 76px;
+  padding: 0 7%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.demo-tag, .demo-label {
   font-size: 10px;
+  letter-spacing: 1.4px;
+  color: #c2b4ff;
+  border: 1px solid #7562be;
+  border-radius: 20px;
+  padding: 8px 13px;
+}
+
+.portal-main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 100px 25px 35px;
+}
+
+.portal-hero {
+  max-width: 690px;
+  animation: rise .8s ease both;
+}
+
+.eyebrow {
+  color: #a99aff;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 1.7px;
-  color: #b9a6ff;
+  letter-spacing: 2px;
+  margin-bottom: 17px;
 }
 
-.hero {
-  padding: 90px 0 80px;
-  max-width: 720px;
+h1, h2, h3, p {
+  margin-top: 0;
 }
 
-.hero h1, .browser-heading h1, .redirect-card h1 {
-  font: 700 clamp(44px, 7vw, 76px)/1.05 'Space Grotesk', sans-serif;
+h1 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: clamp(44px,7vw,78px);
+  line-height: 1.05;
   letter-spacing: -3px;
-  margin: 20px 0;
+  margin-bottom: 23px;
 }
 
-h1 span {
-  background: linear-gradient(90deg, #b69aff, #f49cce);
+.gradient-text {
+  background: linear-gradient(90deg,#a28bff,#ed87cb,#73d9e5);
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
 }
 
-.hero > p, .browser-heading > p,
-.redirect-card > p {
+.portal-hero p, .welcome-section > p {
   color: var(--muted);
+  font-size: 16px;
   line-height: 1.8;
-  max-width: 540px;
+  max-width: 520px;
 }
 
 .portal-actions {
+  margin-top: 32px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 15px;
-  margin-top: 30px;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
 }
 
-.primary-button {
-  background: linear-gradient(110deg, #8b5cf6, #d66ac0);
+.primary-btn, .search-box button {
+  background: linear-gradient(110deg,#886df7,#b36fe9);
   color: white;
+  padding: 16px 23px;
   border: none;
   border-radius: 12px;
-  padding: 16px 24px;
-  font-weight: 800;
-  box-shadow: 0 10px 30px #8b5cf633;
+  font-weight: 700;
   transition: transform .2s, filter .2s;
 }
 
-.primary-button:hover {
+.primary-btn:hover, .search-box button:hover {
   transform: translateY(-3px);
   filter: brightness(1.15);
 }
 
-.primary-button span { margin-left: 15px; }
-
-.small-note {
-  color: #89869f;
+.redirect-note {
+  color: var(--muted);
   font-size: 12px;
 }
 
-.dashboard { padding-bottom: 60px; }
-
-.section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 25px;
-}
-
-.section-heading h2 {
-  font: 600 25px 'Space Grotesk';
-  margin: 9px 0;
-}
-
-.live-dot { color: #86e9ae; font-size: 12px; }
-
-.course-grid {
+.portal-cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 17px;
+  grid-template-columns: repeat(3,1fr);
+  gap: 18px;
+  margin-top: 100px;
 }
 
-.course-card {
-  min-height: 210px;
-  padding: 23px;
-  border: 1px solid #ffffff15;
-  border-radius: 18px;
-  transition: transform .25s;
+.portal-card, .destination-card {
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.045);
+  border-radius: 17px;
+  padding: 25px;
+  transition: .25s ease;
 }
 
-.course-card:hover { transform: translateY(-7px); }
-
-.course-card.purple { background: linear-gradient(140deg,#443276,#211c3a); }
-.course-card.orange { background: linear-gradient(140deg,#79472e,#33222c); }
-.course-card.green { background: linear-gradient(140deg,#245c50,#202d36); }
-
-.course-icon {
-  font-size: 29px;
-  margin-bottom: 20px;
+.portal-card:hover, .destination-card:hover {
+  transform: translateY(-6px);
+  background: rgba(255,255,255,.085);
+  border-color: rgba(174,150,255,.5);
 }
 
-.course-card > span {
-  font-size: 10px;
-  letter-spacing: 1px;
-  opacity: .7;
+.card-emoji {
+  font-size: 27px;
 }
 
-.course-card h3 {
-  font: 600 21px 'Space Grotesk';
-  margin: 10px 0 5px;
+.portal-card h3 {
+  margin-top: 20px;
+  margin-bottom: 8px;
 }
 
-.course-card p { color: #ddd5e9; font-size: 13px; }
+.portal-card p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
 
-.footer {
-  border-top: 1px solid #ffffff12;
-  padding: 25px 0;
-  color: #77748c;
+.portal-footer {
+  color: #828ca7;
   font-size: 12px;
-}
-
-.centered {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-}
-
-.redirect-card {
-  width: min(480px, 100%);
   text-align: center;
-  background: #19192e;
-  border: 1px solid #ffffff15;
-  border-radius: 25px;
-  padding: 45px 30px;
-  box-shadow: 0 30px 100px #0005;
+  margin-top: 75px;
 }
 
-.redirect-card h1 { font-size: 40px; letter-spacing: -1.5px; }
+/* Dashboard */
 
-.redirect-card > p { margin: 12px auto 24px; }
+.proxy-body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 50% 0%,#29244f 0,transparent 38%),
+    var(--bg);
+}
 
-.spinner {
-  width: 48px;
-  height: 48px;
-  border: 4px solid #ffffff18;
-  border-top-color: #b69aff;
+.nav-right {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.online-dot {
+  width: 8px;
+  height: 8px;
+  background: #52dfa5;
   border-radius: 50%;
-  margin: 0 auto 28px;
-  animation: spin .8s linear infinite;
+  box-shadow: 0 0 12px #52dfa5;
 }
 
-@keyframes spin { to { transform: rotate(360deg); } }
-
-.progress-track {
-  background: #ffffff14;
-  height: 7px;
-  border-radius: 10px;
-  overflow: hidden;
-  margin: 25px 0 15px;
+.nav-link {
+  margin-left: 20px;
+  color: white;
 }
 
-.progress-fill {
-  height: 100%;
-  width: 0;
-  background: linear-gradient(90deg,#8b5cf6,#f472b6);
-  transition: width .1s linear;
+.dashboard {
+  max-width: 1080px;
+  padding: 75px 25px 30px;
+  margin: auto;
 }
 
-.redirect-card .primary-button { width: 100%; }
-.text-button {
-  margin-top: 15px;
-  background: none;
-  border: none;
-  color: #aaa2c5;
-  padding: 10px;
+.welcome-section {
+  text-align: center;
+  animation: rise .7s ease both;
 }
 
-.browser-screen { min-height: 100vh; }
-
-.browser-container {
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 65px 0;
+.welcome-section h1 {
+  margin-bottom: 18px;
 }
 
-.browser-heading { margin-bottom: 30px; }
-
-.browser-heading h1 { font-size: clamp(43px, 6vw, 65px); }
+.welcome-section > p {
+  margin: 0 auto 30px;
+}
 
 .search-box {
-  height: 68px;
+  max-width: 720px;
+  margin: auto;
   display: flex;
   align-items: center;
-  gap: 15px;
-  padding: 8px 9px 8px 20px;
-  border: 1px solid #ffffff25;
-  background: #1b1b31;
+  gap: 12px;
+  padding: 9px;
+  background: #1b2037;
+  border: 1px solid rgba(169,147,255,.32);
   border-radius: 16px;
-  box-shadow: 0 15px 45px #0003;
+  box-shadow: 0 12px 50px rgba(0,0,0,.2);
+  transition: border .2s;
 }
 
-.search-icon { font-size: 30px; color: #b9a6ff; }
+.search-box:focus-within {
+  border-color: #a38cff;
+}
+
+.search-icon {
+  padding-left: 13px;
+  font-size: 26px;
+  color: #a999ff;
+}
 
 .search-box input {
   flex: 1;
   min-width: 0;
-  color: white;
   background: transparent;
-  border: none;
-  outline: none;
-  font-size: 14px;
+  border: 0;
+  outline: 0;
+  color: white;
+  padding: 12px 0;
 }
 
-.search-box input::placeholder { color: #85829a; }
+.search-box input::placeholder {
+  color: #828ca7;
+}
 
 .search-box button {
-  border: 0;
-  border-radius: 10px;
-  padding: 14px 19px;
-  color: white;
-  font-weight: 700;
-  background: linear-gradient(110deg,#8b5cf6,#d66ac0);
+  cursor: pointer;
+  padding: 14px 22px;
 }
 
-.suggestions {
+.search-hint {
+  color: #858da8;
+  font-size: 12px;
+  margin-top: 15px;
+}
+
+.status {
+  min-height: 24px;
+  margin-top: 15px;
+  font-size: 13px;
+  color: #b5a7ff;
+}
+
+.status.error {
+  color: #ff849b;
+}
+
+.destination-section, .history-section, .result-section {
+  margin-top: 75px;
+}
+
+.section-heading, .result-heading {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 20px 0 28px;
+  gap: 15px;
+  margin-bottom: 20px;
 }
 
-.suggestions > span {
-  color: #85829a;
+.section-heading h2, .result-heading h2 {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 25px;
+  margin: 0;
+}
+
+.destination-grid {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 17px;
+}
+
+.destination-card {
+  cursor: pointer;
+  color: white;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  min-height: 190px;
+}
+
+.destination-card > span {
+  margin-bottom: 12px;
+}
+
+.destination-icon {
+  font-size: 30px;
+}
+
+.destination-type, .result-category {
   font-size: 10px;
-  letter-spacing: 1px;
+  letter-spacing: 1.3px;
+  font-weight: 800;
+  color: #b8aaff;
 }
 
-.suggestions button {
-  background: #ffffff0c;
-  border: 1px solid #ffffff17;
-  color: #d9d3eb;
-  border-radius: 20px;
-  padding: 8px 14px;
+.destination-card strong {
+  font-size: 18px;
+  margin-bottom: 9px;
+}
+
+.destination-card > span:last-child {
+  color: var(--muted);
   font-size: 12px;
 }
 
-.suggestions button:hover {
-  background: #8b5cf633;
-  border-color: #a78bfa;
+.teal .destination-type {
+  color: #65e4d0;
 }
 
-.viewer {
-  background: #f6f5fb;
-  color: #242238;
-  border-radius: 17px;
-  overflow: hidden;
-  min-height: 320px;
-  box-shadow: 0 25px 60px #0004;
+.pink .destination-type {
+  color: #ff99c6;
 }
 
-.viewer-top {
-  height: 48px;
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  padding: 0 17px;
-  background: #e9e7f0;
-}
-
-.window-dots { display: flex; gap: 6px; }
-
-.window-dots i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #f28a9c;
-}
-
-.window-dots i:nth-child(2) { background: #e9bd65; }
-.window-dots i:nth-child(3) { background: #74c99b; }
-
-.address-display {
-  flex: 1;
-  padding: 7px 12px;
-  border-radius: 6px;
-  background: white;
-  color: #77748c;
+.success-label {
+  color: #62e5b0;
   font-size: 11px;
+  letter-spacing: 1px;
 }
 
-.demo-tag {
-  font-size: 9px;
-  color: #7953c8;
-  font-weight: 800;
+.result-card {
+  background: #1b2037;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  animation: rise .4s ease;
 }
 
-.viewer-content {
-  padding: 45px 30px;
-  text-align: center;
-  animation: appear .35s ease;
+.result-banner {
+  min-height: 100px;
+  background: linear-gradient(120deg,#6651b8,#d078ba);
+  display: grid;
+  place-items: center;
+  font-size: 36px;
 }
 
-.welcome-icon {
-  font-size: 40px;
-  color: #9874eb;
-  animation: float 3s ease infinite;
-  margin-bottom: 15px;
+.result-content {
+  padding: 25px;
 }
 
-.viewer-content h2 {
-  font: 700 30px 'Space Grotesk';
-  margin: 13px 0;
+.result-content > p {
+  color: var(--muted);
+  margin-top: 12px;
 }
 
-.viewer-content p {
-  color: #747187;
-  font-size: 14px;
-  line-height: 1.8;
+.result-messages {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
 }
 
-.viewer-content .content-lines {
-  max-width: 570px;
-  margin: 20px auto 0;
-  text-align: left;
+.result-message {
+  padding: 12px 14px;
+  background: rgba(255,255,255,.045);
+  border-radius: 9px;
+  font-size: 13px;
+  color: #dce0ef;
 }
 
-.content-line {
-  padding: 14px;
-  background: white;
-  border: 1px solid #e8e5f0;
-  border-radius: 10px;
-  margin-top: 10px;
-  color: #4b4860;
+.result-domain {
+  color: #9e91d9;
+  font-size: 12px;
+}
+
+.history-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.history-item {
+  border: 1px solid var(--border);
+  background: #1b2037;
+  color: #dce0ef;
+  border-radius: 9px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.muted {
+  color: var(--muted);
   font-size: 13px;
 }
 
-.browser-bottom {
+.dashboard-footer {
+  border-top: 1px solid var(--border);
+  margin-top: 85px;
+  padding: 25px 0;
   display: flex;
   justify-content: space-between;
   gap: 15px;
-  margin-top: 20px;
-  color: #817e98;
+  color: #818ba5;
   font-size: 11px;
 }
 
-.toast {
-  position: fixed;
-  bottom: 25px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #282541;
-  border: 1px solid #ffffff25;
-  color: white;
-  border-radius: 12px;
-  padding: 13px 20px;
-  font-size: 13px;
-  box-shadow: 0 10px 35px #0005;
-  z-index: 5;
+[hidden] {
+  display: none !important;
 }
 
-@media (max-width: 650px) {
-  .screen { width: calc(100% - 30px); }
-  .topbar, .browser-nav { height: 70px; }
-  .demo-label { font-size: 8px; }
-  .hero { padding: 70px 0 55px; }
-  .hero h1 { letter-spacing: -2px; }
-  .course-grid { grid-template-columns: 1fr; }
-  .course-card { min-height: 165px; }
-  .section-heading { align-items: flex-end; }
-  .browser-container { padding: 45px 0; }
-  .search-box { gap: 8px; padding-left: 12px; }
-  .search-box button { padding: 13px 12px; font-size: 12px; }
-  .suggestions { gap: 7px; }
-  .viewer-content { padding: 35px 18px; }
-  .viewer-content h2 { font-size: 25px; }
-  .browser-bottom { flex-direction: column; }
-  .redirect-card { padding: 35px 20px; }
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-const portal = document.getElementById("portal");
-const redirectScreen = document.getElementById("redirect");
-const browserScreen = document.getElementById("browser");
+@media(max-width:700px) {
+  .portal-cards, .destination-grid {
+    grid-template-columns: 1fr;
+  }
 
-const enterButton = document.getElementById("enterButton");
-const continueButton = document.getElementById("continueButton");
-const backButton = document.getElementById("backButton");
+  .portal-main {
+    padding-top: 75px;
+  }
 
-const progress = document.getElementById("progress");
-const countdown = document.getElementById("countdown");
-const searchInput = document.getElementById("searchInput");
-const searchButton = document.getElementById("searchButton");
-const viewerContent = document.getElementById("viewerContent");
-const addressDisplay = document.getElementById("addressDisplay");
-const toast = document.getElementById("toast");
+  .portal-cards {
+    margin-top: 65px;
+  }
 
-let redirectTimer;
-let progressTimer;
-let redirectStart;
-const REDIRECT_DURATION = 3000;
+  .dashboard {
+    padding-top: 55px;
+  }
 
-function showScreen(screen) {
-  [portal, redirectScreen, browserScreen].forEach(item => {
-    item.classList.add("hidden");
-  });
+  h1 {
+    letter-spacing: -2px;
+  }
 
-  screen.classList.remove("hidden");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  .search-box {
+    flex-wrap: wrap;
+  }
+
+  .search-box input {
+    width: calc(100% - 75px);
+  }
+
+  .search-box button {
+    width: 100%;
+  }
+
+  .nav-right {
+    font-size: 0;
+  }
+
+  .nav-link {
+    font-size: 12px;
+  }
+
+  .dashboard-footer {
+    flex-direction: column;
+  }
 }
 
-function startRedirect() {
-  clearInterval(redirectTimer);
-  clearInterval(progressTimer);
-
-  showScreen(redirectScreen);
-  redirectStart = Date.now();
-
-  progress.style.width = "0%";
-
-  progressTimer = setInterval(() => {
-    const elapsed = Date.now() - redirectStart;
-    const percentage = Math.min(
-      100,
-      (elapsed / REDIRECT_DURATION) * 100
-    );
-
-    progress.style.width = percentage + "%";
-  }, 30);
-
-  let remaining = 3;
-  countdown.textContent = `Opening in ${remaining} seconds...`;
-
-  redirectTimer = setInterval(() => {
-    remaining--;
-
-    if (remaining > 0) {
-      countdown.textContent = `Opening in ${remaining} seconds...`;
-    } else {
-      openBrowser();
-    }
-  }, 1000);
+@media(prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-function openBrowser() {
-  clearInterval(redirectTimer);
-  clearInterval(progressTimer);
+const form = document.getElementById("searchForm");
+const input = document.getElementById("urlInput");
+const button = document.getElementById("searchButton");
+const status = document.getElementById("status");
 
-  showScreen(browserScreen);
-  loadPage("home");
-}
+const resultSection = document.getElementById("resultSection");
+const historyList = document.getElementById("historyList");
 
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.remove("hidden");
+const history = [];
 
-  setTimeout(() => {
-    toast.classList.add("hidden");
-  }, 2500);
-}
+async function explore(url) {
+  if (!url.trim()) return;
 
-async function loadPage(id) {
+  button.disabled = true;
+  button.textContent = "Loading...";
+  status.className = "status";
+  status.textContent = "Resolving demonstration destination...";
+
+  resultSection.hidden = true;
+
   try {
-    const response = await fetch(
-      `/api/page/${encodeURIComponent(id)}`
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.message || "Page unavailable");
-    }
-
-    const page = result.page;
-
-    addressDisplay.textContent = `campusflow.local/${id}`;
-
-    viewerContent.innerHTML = "";
-
-    const icon = document.createElement("div");
-    icon.className = "welcome-icon";
-    icon.textContent = "✦";
-
-    const category = document.createElement("div");
-    category.className = "eyebrow";
-    category.textContent = page.category.toUpperCase();
-
-    const heading = document.createElement("h2");
-    heading.textContent = page.title;
-
-    const description = document.createElement("p");
-    description.textContent = page.description;
-
-    const lines = document.createElement("div");
-    lines.className = "content-lines";
-
-    page.content.forEach(text => {
-      const line = document.createElement("div");
-      line.className = "content-line";
-      line.textContent = text;
-      lines.appendChild(line);
+    const response = await fetch("/api/resolve", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ url })
     });
 
-    const attribution = document.createElement("p");
-    attribution.textContent = page.servedBy;
-    attribution.style.fontSize = "10px";
-    attribution.style.marginTop = "22px";
+    const data = await response.json();
 
-    viewerContent.append(
-      icon,
-      category,
-      heading,
-      description,
-      lines,
-      attribution
-    );
+    if (!response.ok) {
+      throw new Error(data.error || "Unable to resolve destination.");
+    }
+
+    displayResult(data);
+
+    history.unshift(data.hostname);
+
+    const uniqueHistory = [...new Set(history)].slice(0, 5);
+    history.length = 0;
+    history.push(...uniqueHistory);
+
+    renderHistory();
+
+    status.textContent = "Destination successfully resolved!";
+    input.value = url;
 
   } catch (error) {
-    showToast(error.message);
+    status.className = "status error";
+    status.textContent = error.message;
+
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Explore <span>→</span>';
   }
 }
 
-async function searchDemo() {
-  const value = searchInput.value.trim().toLowerCase();
+function displayResult(data) {
+  const destination = data.destination;
 
-  if (!value) {
-    showToast("Enter a demo destination first.");
-    return;
-  }
+  document.getElementById("resultTitle").textContent =
+    destination.title;
 
-  const aliases = {
-    "home": "home",
-    "science": "science",
-    "science lab": "science",
-    "library": "library",
-    "digital library": "library",
-    "games": "games",
-    "game lab": "games"
-  };
+  document.getElementById("resultCategory").textContent =
+    destination.category.toUpperCase();
 
-  // URLs are not fetched. Only known demo IDs are accepted.
-  const id = aliases[value];
+  document.getElementById("resultDescription").textContent =
+    destination.description;
 
-  if (!id) {
-    showToast(
-      "That destination isn't in the approved demo library."
-    );
-    return;
-  }
+  document.getElementById("resultDomain").textContent =
+    "Resolved hostname: " + data.hostname;
 
-  await loadPage(id);
-  searchInput.value = "";
+  const banner = document.getElementById("resultBanner");
+  banner.style.background =
+    `linear-gradient(120deg, ${destination.color}, #252b4c)`;
+
+  const messages = document.getElementById("resultMessages");
+  messages.replaceChildren();
+
+  destination.content.forEach(message => {
+    const item = document.createElement("div");
+    item.className = "result-message";
+    item.textContent = "✦ " + message;
+    messages.appendChild(item);
+  });
+
+  resultSection.hidden = false;
+
+  resultSection.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
 }
 
-enterButton.addEventListener("click", startRedirect);
-continueButton.addEventListener("click", openBrowser);
+function renderHistory() {
+  historyList.replaceChildren();
 
-backButton.addEventListener("click", () => {
-  clearInterval(redirectTimer);
-  clearInterval(progressTimer);
-  showScreen(portal);
+  history.forEach(hostname => {
+    const item = document.createElement("button");
+
+    item.className = "history-item";
+    item.textContent = hostname;
+
+    item.addEventListener("click", () => {
+      input.value = hostname;
+      explore(hostname);
+    });
+
+    historyList.appendChild(item);
+  });
+}
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  explore(input.value);
 });
 
-searchButton.addEventListener("click", searchDemo);
-
-searchInput.addEventListener("keydown", event => {
-  if (event.key === "Enter") searchDemo();
-});
-
-document.querySelectorAll("[data-page]").forEach(button => {
-  button.addEventListener("click", () => {
-    loadPage(button.dataset.page);
+document.querySelectorAll("[data-url]").forEach(card => {
+  card.addEventListener("click", () => {
+    const url = card.dataset.url;
+    input.value = url;
+    explore(url);
   });
 });
 
-// Direct access to /?browser=1 is useful for recording and testing.
-if (new URLSearchParams(location.search).get("browser") === "1") {
-  openBrowser();
-} else {
-  showScreen(portal);
+window.setTimeout(() => {
+  window.location.assign("/proxy");
+}, 5000);
+
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "express-rate-limit": "^8.0.1"
+  }
 }
+
+PORT=3000
+
+node_modules/
+.env
+.DS_Store
