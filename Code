@@ -1,908 +1,415 @@
-campusview/
-├── package.json
-├── server.js
-├── .env.example
-├── .gitignore
-└── public/
-    ├── index.html
-    ├── proxy.html
-    ├── styles.css
-    └── app.js
-{
-  "name": "campusview",
-  "version": "1.0.0",
-  "private": true,
-  "description": "Fictional school portal and safe web proxy demonstration",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
-const express = require("express");
-const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
-const path = require("path");
 
-const app = express();
+const http = require("http");
 const PORT = process.env.PORT || 3000;
 
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'",
-        "https://fonts.googleapis.com"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:"],
-      frameAncestors: ["'none'"]
-    }
-  }
-}));
-
-app.use(express.json({ limit: "10kb" }));
-app.use(express.static(path.join(__dirname, "public")));
-
-app.use("/api", rateLimit({
-  windowMs: 60 * 1000,
-  limit: 30,
-  standardHeaders: true,
-  legacyHeaders: false
-}));
-
-// Fictional demonstration destinations.
-// No external website fetching or arbitrary proxying.
 const destinations = {
+  "demo.video": {
+    title: "CampusWave Video",
+    description: "Your entertainment demo destination.",
+    content: "Welcome to the CampusWave video experience!",
+    color: "#8066ff"
+  },
+  "demo.games": {
+    title: "CampusWave Games",
+    description: "A collection of fictional browser games.",
+    content: "Welcome to the CampusWave arcade!",
+    color: "#00bfa6"
+  },
+  "demo.music": {
+    title: "CampusWave Music",
+    description: "Your fictional music discovery destination.",
+    content: "Welcome to CampusWave Music!",
+    color: "#ff729e"
+  },
   "example.com": {
-    title: "Example Internet",
-    category: "Web demonstration",
-    description:
-      "A sample destination demonstrating URL resolution.",
-    color: "#7c6cff",
-    content: [
-      "Welcome to the CampusView demo.",
-      "Your URL was successfully processed.",
-      "This page is generated locally by the backend."
-    ]
-  },
-  "example.org": {
-    title: "Example Organization",
-    category: "Educational resources",
-    description:
-      "A fictional educational destination for testing.",
-    color: "#19b8a5",
-    content: [
-      "Explore the educational demo.",
-      "The backend successfully matched your hostname.",
-      "No external website was accessed."
-    ]
-  },
-  "video.test": {
-    title: "Campus Media",
-    category: "Entertainment",
-    description:
-      "A fictional entertainment streaming destination.",
-    color: "#fa6698",
-    content: [
-      "Welcome to Campus Media.",
-      "This is a demonstration streaming landing page.",
-      "No actual video service is being proxied."
-    ]
+    title: "Example Website",
+    description: "An approved example destination.",
+    content: "This is a demonstration of website navigation.",
+    color: "#4285f4"
   }
 };
 
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
-});
-
-app.get("/proxy", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "proxy.html"));
-});
-
-app.get("/health", (req, res) => {
-  res.json({
-    status: "online",
-    application: "CampusView"
-  });
-});
-
-app.post("/api/resolve", (req, res) => {
-  const input = req.body?.url;
-
-  if (typeof input !== "string" || input.length > 2048) {
-    return res.status(400).json({
-      error: "Please enter a valid URL."
-    });
-  }
-
-  let parsed;
-
-  try {
-    const normalized = /^https?:\/\//i.test(input)
-      ? input
-      : `https://${input}`;
-
-    parsed = new URL(normalized);
-  } catch {
-    return res.status(400).json({
-      error: "That URL could not be understood."
-    });
-  }
-
-  if (
-    !["http:", "https:"].includes(parsed.protocol) ||
-    parsed.username ||
-    parsed.password ||
-    parsed.port
-  ) {
-    return res.status(400).json({
-      error: "Unsupported URL format."
-    });
-  }
-
-  const hostname = parsed.hostname.toLowerCase();
-
-  const destination = destinations[hostname];
-
-  if (!destination) {
-    return res.status(403).json({
-      error: "This demonstration destination is not on the approved list.",
-      allowed: Object.keys(destinations)
-    });
-  }
-
-  return res.json({
-    success: true,
-    hostname,
-    requestedPath: parsed.pathname,
-    destination
-  });
-});
-
-app.use((req, res) => {
-  res.status(404).send("Page not found.");
-});
-
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`CampusView running on port ${PORT}`);
-  console.log(`Open http://localhost:${PORT}`);
-});
-
-<!DOCTYPE html>
+const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#11182d">
-  <title>Northstar Academy | Student Portal</title>
-  <link rel="stylesheet" href="/styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10142a">
+<title>CampusWave | Student Portal</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+ --bg:#10142a;--panel:#1a2040;--purple:#9174ff;
+ --pink:#ff70b7;--text:#f6f5ff;--muted:#a6abc8;
+}
+body{
+ font-family:Inter,system-ui,-apple-system,sans-serif;
+ background:var(--bg);color:var(--text);
+ min-height:100vh;overflow-x:hidden;
+}
+button,input{font:inherit}
+button{cursor:pointer}
+.background{
+ position:fixed;inset:0;pointer-events:none;z-index:-1;
+ background:
+ radial-gradient(ellipse at 15% 20%,#7047ff35,transparent 40%),
+ radial-gradient(ellipse at 85% 75%,#ff70b725,transparent 40%);
+}
+nav{
+ height:76px;display:flex;align-items:center;
+ justify-content:space-between;padding:0 7%;
+ border-bottom:1px solid #ffffff12;
+ backdrop-filter:blur(15px);
+}
+.logo{font-size:23px;font-weight:900;letter-spacing:-1px}
+.logo span{color:var(--purple)}
+.nav-label{color:var(--muted);font-size:13px}
+main{max-width:1050px;margin:auto;padding:65px 24px}
+.school,.proxy{animation:appear .65s ease both}
+@keyframes appear{
+ from{opacity:0;transform:translateY(18px)}
+ to{opacity:1;transform:translateY(0)}
+}
+.hero{text-align:center;padding:30px 0 45px}
+.tag{
+ display:inline-block;background:#9174ff22;color:#c1b2ff;
+ padding:9px 16px;border:1px solid #9174ff44;
+ border-radius:50px;font-size:12px;letter-spacing:1px;
+}
+h1{font-size:clamp(36px,7vw,65px);line-height:1.1;
+ letter-spacing:-2px;margin:24px 0 15px}
+.gradient{
+ background:linear-gradient(100deg,#a68bff,#ff82c0);
+ -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.subtitle{color:var(--muted);font-size:16px;line-height:1.8}
+.grid{
+ display:grid;grid-template-columns:repeat(3,1fr);
+ gap:18px;margin:35px 0;
+}
+.card{
+ background:#ffffff09;border:1px solid #ffffff15;
+ border-radius:19px;padding:25px;
+ transition:.25s;
+}
+.card:hover{transform:translateY(-5px);background:#ffffff12}
+.emoji{font-size:30px;margin-bottom:16px}
+.card h3{margin-bottom:9px}
+.card p{font-size:13px;color:var(--muted);line-height:1.7}
+.primary{
+ display:inline-block;border:0;border-radius:13px;
+ background:linear-gradient(110deg,#9174ff,#d16eff);
+ color:white;padding:16px 28px;font-weight:800;
+ box-shadow:0 10px 35px #9174ff35;
+ transition:.2s;
+}
+.primary:hover{transform:translateY(-3px);filter:brightness(1.12)}
+.center{text-align:center}
+.notice{
+ margin-top:32px;color:var(--muted);font-size:12px;
+ text-align:center;line-height:1.8;
+}
+.hidden{display:none!important}
+.proxy{max-width:850px;margin:25px auto}
+.proxy-header{text-align:center;margin:30px 0 35px}
+.proxy-header h1{font-size:clamp(36px,6vw,54px)}
+.search-box{
+ display:flex;gap:10px;padding:9px;
+ background:#ffffff0d;border:1px solid #ffffff20;
+ border-radius:17px;box-shadow:0 15px 60px #0004;
+}
+.search-box input{
+ min-width:0;flex:1;background:transparent;border:0;
+ outline:0;color:white;padding:13px;font-size:15px;
+}
+.search-box input::placeholder{color:#858ba9}
+.search-box button{
+ border:0;border-radius:11px;background:var(--purple);
+ color:white;padding:13px 23px;font-weight:800;
+}
+.status{
+ color:var(--muted);font-size:12px;margin:17px 3px;
+}
+.result{
+ display:none;margin-top:25px;padding:30px;
+ border-radius:20px;background:#ffffff0c;
+ border:1px solid #ffffff19;animation:appear .35s ease;
+}
+.result h2{margin:12px 0}
+.result p{color:var(--muted);line-height:1.8}
+.result-icon{font-size:35px}
+.result-label{
+ display:inline-block;margin-top:18px;padding:7px 12px;
+ border-radius:30px;background:#9174ff22;color:#bbaaff;
+ font-size:11px;
+}
+.destinations{
+ display:grid;grid-template-columns:repeat(2,1fr);
+ gap:13px;margin-top:35px;
+}
+.destination{
+ text-align:left;padding:20px;border-radius:15px;
+ border:1px solid #ffffff15;background:#ffffff08;
+ color:white;transition:.2s;
+}
+.destination:hover{border-color:var(--purple);transform:translateY(-3px)}
+.destination strong{display:block;margin-bottom:7px}
+.destination small{color:var(--muted)}
+.back{
+ display:inline-block;margin-bottom:20px;
+ color:#bbaaff;text-decoration:none;font-size:13px;
+}
+footer{
+ padding:35px 15px;text-align:center;color:#747b9e;
+ font-size:11px;border-top:1px solid #ffffff10;
+}
+@media(max-width:650px){
+ nav{padding:0 20px}
+ main{padding:35px 17px}
+ .grid{grid-template-columns:1fr}
+ .destinations{grid-template-columns:1fr}
+ .search-box{flex-wrap:wrap}
+ .search-box input{flex-basis:100%}
+ .search-box button{width:100%}
+}
+</style>
 </head>
-<body class="portal-body">
+<body>
+<div class="background"></div>
+<nav>
+ <div class="logo">Campus<span>Wave</span> ✦</div>
+ <div class="nav-label">STUDENT DIGITAL HUB</div>
+</nav>
 
-  <nav class="portal-nav">
-    <a href="/" class="brand">
-      <span class="brand-icon">✦</span>
-      Northstar Academy
-    </a>
-    <span class="demo-tag">FICTIONAL DEMO</span>
-  </nav>
+<main>
+<section class="school" id="school">
+ <div class="hero">
+  <span class="tag">✦ CAMPUS DIGITAL EXPERIENCE</span>
+  <h1>Your world.<br><span class="gradient">Your next wave.</span></h1>
+  <p class="subtitle">
+   Welcome to the CampusWave student portal.<br>
+   Explore your digital entertainment demonstration.
+  </p>
+ </div>
 
-  <main class="portal-main">
-    <section class="portal-hero">
-      <div class="eyebrow">YOUR DIGITAL CAMPUS</div>
+ <div class="grid">
+  <div class="card">
+   <div class="emoji">📚</div>
+   <h3>Learning Hub</h3>
+   <p>A fictional space for discovering educational resources.</p>
+  </div>
+  <div class="card">
+   <div class="emoji">🎮</div>
+   <h3>Creative Zone</h3>
+   <p>Discover interactive entertainment experiences.</p>
+  </div>
+  <div class="card">
+   <div class="emoji">🌎</div>
+   <h3>Digital World</h3>
+   <p>Explore a colorful collection of demo destinations.</p>
+  </div>
+ </div>
 
-      <h1>Learning starts<br>
-        <span class="gradient-text">with curiosity.</span>
-      </h1>
+ <div class="center">
+  <button class="primary" onclick="openPortal()">
+   Enter Digital Portal →
+  </button>
+ </div>
 
-      <p>
-        Welcome to your fictional student resource center.
-        Explore learning resources, campus updates, and
-        digital experiences.
-      </p>
+ <p class="notice">
+  CAMPUSWAVE IS A FICTIONAL DEMONSTRATION PROJECT.<br>
+  It is not affiliated with an actual educational institution.
+ </p>
+</section>
 
-      <div class="portal-actions">
-        <a href="/proxy" class="primary-btn">
-          Open Digital Library <span>→</span>
-        </a>
-        <span class="redirect-note">
-          Your digital library is ready.
-        </span>
-      </div>
-    </section>
+<section class="proxy hidden" id="proxy">
+ <a class="back" href="#" onclick="backHome();return false">
+  ← Return to CampusWave home
+ </a>
+ <div class="proxy-header">
+  <span class="tag">✦ ENTERTAINMENT EXPERIENCE</span>
+  <h1>Explore the <span class="gradient">Internet.</span></h1>
+  <p class="subtitle">
+   Enter an approved demonstration destination below.
+  </p>
+ </div>
 
-    <section class="portal-cards">
-      <article class="portal-card">
-        <span class="card-emoji">📚</span>
-        <h3>Learning Hub</h3>
-        <p>Discover digital learning resources.</p>
-      </article>
+ <form class="search-box" id="searchForm">
+  <input id="urlInput" placeholder="Enter a demo URL or destination..."
+   autocomplete="off" required>
+  <button type="submit">Explore →</button>
+ </form>
 
-      <article class="portal-card">
-        <span class="card-emoji">🎨</span>
-        <h3>Creative Studio</h3>
-        <p>Explore creative projects and ideas.</p>
-      </article>
+ <div class="status" id="status">
+  ● Demo navigation service ready
+ </div>
 
-      <article class="portal-card">
-        <span class="card-emoji">🌐</span>
-        <h3>Digital Library</h3>
-        <p>Explore our interactive web demonstration.</p>
-      </article>
-    </section>
+ <div class="result" id="result">
+  <div class="result-icon">✨</div>
+  <div class="result-label">DEMO DESTINATION</div>
+  <h2 id="resultTitle">Destination</h2>
+  <p id="resultDescription"></p>
+  <p id="resultContent" style="margin-top:12px"></p>
+ </div>
 
-    <footer class="portal-footer">
-      Northstar Academy is a fictional project.
-      No student accounts or credentials are collected.
-    </footer>
-  </main>
+ <h3 style="margin-top:35px">Explore destinations</h3>
+ <div class="destinations">
+  <button class="destination" onclick="navigate('demo.video')">
+   <strong>🎬 Video World</strong>
+   <small>demo.video</small>
+  </button>
+  <button class="destination" onclick="navigate('demo.games')">
+   <strong>🎮 Game Zone</strong>
+   <small>demo.games</small>
+  </button>
+  <button class="destination" onclick="navigate('demo.music')">
+   <strong>🎧 Music Studio</strong>
+   <small>demo.music</small>
+  </button>
+  <button class="destination" onclick="navigate('example.com')">
+   <strong>🌐 Example Website</strong>
+   <small>example.com</small>
+  </button>
+ </div>
+ <p class="notice">
+  This experience uses simulated destination content.
+  It does not retrieve arbitrary external websites.
+ </p>
+</section>
+</main>
 
-  <script>
-    // Demonstration redirect.
-    // Visitors can also use the button to navigate immediately.
-    window.setTimeout(() => {
-      window.location.assign("/proxy");
-    }, 5000);
-  </script>
+<footer>
+ CAMPUSWAVE © 2026 · FICTIONAL ENTERTAINMENT DEMO ·
+ BUILT WITH NODE.JS
+</footer>
 
+<script>
+function openPortal(){
+ document.getElementById('school').classList.add('hidden');
+ document.getElementById('proxy').classList.remove('hidden');
+ history.pushState({page:'proxy'},'','#portal');
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+function backHome(){
+ document.getElementById('proxy').classList.add('hidden');
+ document.getElementById('school').classList.remove('hidden');
+ history.pushState({page:'home'},'','#home');
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+window.addEventListener('popstate',()=>{
+ const isProxy=location.hash==='#portal';
+ document.getElementById('school').classList.toggle('hidden',isProxy);
+ document.getElementById('proxy').classList.toggle('hidden',!isProxy);
+});
+async function navigate(value){
+ const status=document.getElementById('status');
+ const result=document.getElementById('result');
+ status.textContent='◌ Loading demonstration destination...';
+ result.style.display='none';
+ try{
+  const response=await fetch('/api/navigate',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({url:value})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Navigation failed');
+  document.getElementById('resultTitle').textContent=data.title;
+  document.getElementById('resultDescription').textContent=data.description;
+  document.getElementById('resultContent').textContent=data.content;
+  result.style.display='block';
+  status.textContent='● Destination loaded successfully';
+ }catch(error){
+  status.textContent='⚠ '+error.message;
+ }
+}
+document.getElementById('searchForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ navigate(document.getElementById('urlInput').value.trim());
+});
+if(location.hash==='#portal'){
+ document.getElementById('school').classList.add('hidden');
+ document.getElementById('proxy').classList.remove('hidden');
+}
+</script>
 </body>
-</html>
-
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
-:root {
-  --bg: #101426;
-  --panel: #191f36;
-  --text: #f7f8ff;
-  --muted: #a0a9c2;
-  --purple: #9075ff;
-  --border: rgba(255,255,255,.09);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: 'DM Sans', sans-serif;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button, input {
-  font: inherit;
-}
-
-.brand {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 19px;
-}
-
-.brand-icon {
-  width: 35px;
-  height: 35px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg,#9679ff,#ec77c8);
-  border-radius: 11px;
-}
-
-.portal-body {
-  min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 75% 15%,#40336a 0,transparent 45%),
-    radial-gradient(ellipse at 5% 85%,#173e52 0,transparent 40%),
-    #11182d;
-}
-
-.portal-nav, .main-nav {
-  height: 76px;
-  padding: 0 7%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-}
-
-.demo-tag, .demo-label {
-  font-size: 10px;
-  letter-spacing: 1.4px;
-  color: #c2b4ff;
-  border: 1px solid #7562be;
-  border-radius: 20px;
-  padding: 8px 13px;
-}
-
-.portal-main {
-  max-width: 1100px;
-  margin: auto;
-  padding: 100px 25px 35px;
-}
-
-.portal-hero {
-  max-width: 690px;
-  animation: rise .8s ease both;
-}
-
-.eyebrow {
-  color: #a99aff;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  margin-bottom: 17px;
-}
-
-h1, h2, h3, p {
-  margin-top: 0;
-}
-
-h1 {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: clamp(44px,7vw,78px);
-  line-height: 1.05;
-  letter-spacing: -3px;
-  margin-bottom: 23px;
-}
-
-.gradient-text {
-  background: linear-gradient(90deg,#a28bff,#ed87cb,#73d9e5);
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-}
-
-.portal-hero p, .welcome-section > p {
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1.8;
-  max-width: 520px;
-}
-
-.portal-actions {
-  margin-top: 32px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
-}
-
-.primary-btn, .search-box button {
-  background: linear-gradient(110deg,#886df7,#b36fe9);
-  color: white;
-  padding: 16px 23px;
-  border: none;
-  border-radius: 12px;
-  font-weight: 700;
-  transition: transform .2s, filter .2s;
-}
-
-.primary-btn:hover, .search-box button:hover {
-  transform: translateY(-3px);
-  filter: brightness(1.15);
-}
-
-.redirect-note {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.portal-cards {
-  display: grid;
-  grid-template-columns: repeat(3,1fr);
-  gap: 18px;
-  margin-top: 100px;
-}
-
-.portal-card, .destination-card {
-  border: 1px solid var(--border);
-  background: rgba(255,255,255,.045);
-  border-radius: 17px;
-  padding: 25px;
-  transition: .25s ease;
-}
-
-.portal-card:hover, .destination-card:hover {
-  transform: translateY(-6px);
-  background: rgba(255,255,255,.085);
-  border-color: rgba(174,150,255,.5);
-}
-
-.card-emoji {
-  font-size: 27px;
-}
-
-.portal-card h3 {
-  margin-top: 20px;
-  margin-bottom: 8px;
-}
-
-.portal-card p {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.portal-footer {
-  color: #828ca7;
-  font-size: 12px;
-  text-align: center;
-  margin-top: 75px;
-}
-
-/* Dashboard */
-
-.proxy-body {
-  min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 50% 0%,#29244f 0,transparent 38%),
-    var(--bg);
-}
-
-.nav-right {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.online-dot {
-  width: 8px;
-  height: 8px;
-  background: #52dfa5;
-  border-radius: 50%;
-  box-shadow: 0 0 12px #52dfa5;
-}
-
-.nav-link {
-  margin-left: 20px;
-  color: white;
-}
-
-.dashboard {
-  max-width: 1080px;
-  padding: 75px 25px 30px;
-  margin: auto;
-}
-
-.welcome-section {
-  text-align: center;
-  animation: rise .7s ease both;
-}
-
-.welcome-section h1 {
-  margin-bottom: 18px;
-}
-
-.welcome-section > p {
-  margin: 0 auto 30px;
-}
-
-.search-box {
-  max-width: 720px;
-  margin: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px;
-  background: #1b2037;
-  border: 1px solid rgba(169,147,255,.32);
-  border-radius: 16px;
-  box-shadow: 0 12px 50px rgba(0,0,0,.2);
-  transition: border .2s;
-}
-
-.search-box:focus-within {
-  border-color: #a38cff;
-}
-
-.search-icon {
-  padding-left: 13px;
-  font-size: 26px;
-  color: #a999ff;
-}
-
-.search-box input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: 0;
-  outline: 0;
-  color: white;
-  padding: 12px 0;
-}
-
-.search-box input::placeholder {
-  color: #828ca7;
-}
-
-.search-box button {
-  cursor: pointer;
-  padding: 14px 22px;
-}
-
-.search-hint {
-  color: #858da8;
-  font-size: 12px;
-  margin-top: 15px;
-}
-
-.status {
-  min-height: 24px;
-  margin-top: 15px;
-  font-size: 13px;
-  color: #b5a7ff;
-}
-
-.status.error {
-  color: #ff849b;
-}
-
-.destination-section, .history-section, .result-section {
-  margin-top: 75px;
-}
-
-.section-heading, .result-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 15px;
-  margin-bottom: 20px;
-}
-
-.section-heading h2, .result-heading h2 {
-  font-family: 'Space Grotesk', sans-serif;
-  font-size: 25px;
-  margin: 0;
-}
-
-.destination-grid {
-  display: grid;
-  grid-template-columns: repeat(3,1fr);
-  gap: 17px;
-}
-
-.destination-card {
-  cursor: pointer;
-  color: white;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  min-height: 190px;
-}
-
-.destination-card > span {
-  margin-bottom: 12px;
-}
-
-.destination-icon {
-  font-size: 30px;
-}
-
-.destination-type, .result-category {
-  font-size: 10px;
-  letter-spacing: 1.3px;
-  font-weight: 800;
-  color: #b8aaff;
-}
-
-.destination-card strong {
-  font-size: 18px;
-  margin-bottom: 9px;
-}
-
-.destination-card > span:last-child {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.teal .destination-type {
-  color: #65e4d0;
-}
-
-.pink .destination-type {
-  color: #ff99c6;
-}
-
-.success-label {
-  color: #62e5b0;
-  font-size: 11px;
-  letter-spacing: 1px;
-}
-
-.result-card {
-  background: #1b2037;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  overflow: hidden;
-  animation: rise .4s ease;
-}
-
-.result-banner {
-  min-height: 100px;
-  background: linear-gradient(120deg,#6651b8,#d078ba);
-  display: grid;
-  place-items: center;
-  font-size: 36px;
-}
-
-.result-content {
-  padding: 25px;
-}
-
-.result-content > p {
-  color: var(--muted);
-  margin-top: 12px;
-}
-
-.result-messages {
-  display: grid;
-  gap: 10px;
-  margin: 20px 0;
-}
-
-.result-message {
-  padding: 12px 14px;
-  background: rgba(255,255,255,.045);
-  border-radius: 9px;
-  font-size: 13px;
-  color: #dce0ef;
-}
-
-.result-domain {
-  color: #9e91d9;
-  font-size: 12px;
-}
-
-.history-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.history-item {
-  border: 1px solid var(--border);
-  background: #1b2037;
-  color: #dce0ef;
-  border-radius: 9px;
-  padding: 10px 14px;
-  cursor: pointer;
-}
-
-.muted {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.dashboard-footer {
-  border-top: 1px solid var(--border);
-  margin-top: 85px;
-  padding: 25px 0;
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  color: #818ba5;
-  font-size: 11px;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media(max-width:700px) {
-  .portal-cards, .destination-grid {
-    grid-template-columns: 1fr;
+</html>`;
+
+const server = http.createServer((req, res) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+
+  if (req.method === "GET" && req.url === "/") {
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8"
+    });
+    return res.end(html);
   }
 
-  .portal-main {
-    padding-top: 75px;
-  }
+  if (req.method === "POST" && req.url === "/api/navigate") {
+    let body = "";
 
-  .portal-cards {
-    margin-top: 65px;
-  }
-
-  .dashboard {
-    padding-top: 55px;
-  }
-
-  h1 {
-    letter-spacing: -2px;
-  }
-
-  .search-box {
-    flex-wrap: wrap;
-  }
-
-  .search-box input {
-    width: calc(100% - 75px);
-  }
-
-  .search-box button {
-    width: 100%;
-  }
-
-  .nav-right {
-    font-size: 0;
-  }
-
-  .nav-link {
-    font-size: 12px;
-  }
-
-  .dashboard-footer {
-    flex-direction: column;
-  }
-}
-
-@media(prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-const form = document.getElementById("searchForm");
-const input = document.getElementById("urlInput");
-const button = document.getElementById("searchButton");
-const status = document.getElementById("status");
-
-const resultSection = document.getElementById("resultSection");
-const historyList = document.getElementById("historyList");
-
-const history = [];
-
-async function explore(url) {
-  if (!url.trim()) return;
-
-  button.disabled = true;
-  button.textContent = "Loading...";
-  status.className = "status";
-  status.textContent = "Resolving demonstration destination...";
-
-  resultSection.hidden = true;
-
-  try {
-    const response = await fetch("/api/resolve", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ url })
+    req.on("data", chunk => {
+      body += chunk;
+      if (body.length > 4096) {
+        req.destroy();
+      }
     });
 
-    const data = await response.json();
+    req.on("end", () => {
+      const send = (status, data) => {
+        res.writeHead(status, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        });
+        res.end(JSON.stringify(data));
+      };
 
-    if (!response.ok) {
-      throw new Error(data.error || "Unable to resolve destination.");
-    }
+      try {
+        const input = JSON.parse(body);
+        if (typeof input.url !== "string" || input.url.length > 2048) {
+          return send(400, { error: "Invalid destination." });
+        }
 
-    displayResult(data);
+        let hostname;
+        try {
+          const normalized = input.url.includes("://")
+            ? input.url
+            : "https://" + input.url;
 
-    history.unshift(data.hostname);
+          const parsed = new URL(normalized);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+            return send(400, { error: "Unsupported URL protocol." });
+          }
+          hostname = parsed.hostname.toLowerCase();
+        } catch {
+          return send(400, { error: "Please enter a valid URL." });
+        }
 
-    const uniqueHistory = [...new Set(history)].slice(0, 5);
-    history.length = 0;
-    history.push(...uniqueHistory);
+        const destination = destinations[hostname];
 
-    renderHistory();
+        if (!destination) {
+          return send(403, {
+            error: "This destination is not in the approved demo collection."
+          });
+        }
 
-    status.textContent = "Destination successfully resolved!";
-    input.value = url;
-
-  } catch (error) {
-    status.className = "status error";
-    status.textContent = error.message;
-
-  } finally {
-    button.disabled = false;
-    button.innerHTML = 'Explore <span>→</span>';
-  }
-}
-
-function displayResult(data) {
-  const destination = data.destination;
-
-  document.getElementById("resultTitle").textContent =
-    destination.title;
-
-  document.getElementById("resultCategory").textContent =
-    destination.category.toUpperCase();
-
-  document.getElementById("resultDescription").textContent =
-    destination.description;
-
-  document.getElementById("resultDomain").textContent =
-    "Resolved hostname: " + data.hostname;
-
-  const banner = document.getElementById("resultBanner");
-  banner.style.background =
-    `linear-gradient(120deg, ${destination.color}, #252b4c)`;
-
-  const messages = document.getElementById("resultMessages");
-  messages.replaceChildren();
-
-  destination.content.forEach(message => {
-    const item = document.createElement("div");
-    item.className = "result-message";
-    item.textContent = "✦ " + message;
-    messages.appendChild(item);
-  });
-
-  resultSection.hidden = false;
-
-  resultSection.scrollIntoView({
-    behavior: "smooth",
-    block: "start"
-  });
-}
-
-function renderHistory() {
-  historyList.replaceChildren();
-
-  history.forEach(hostname => {
-    const item = document.createElement("button");
-
-    item.className = "history-item";
-    item.textContent = hostname;
-
-    item.addEventListener("click", () => {
-      input.value = hostname;
-      explore(hostname);
+        return send(200, destination);
+      } catch {
+        return send(400, { error: "Invalid request." });
+      }
     });
 
-    historyList.appendChild(item);
-  });
-}
-
-form.addEventListener("submit", event => {
-  event.preventDefault();
-  explore(input.value);
-});
-
-document.querySelectorAll("[data-url]").forEach(card => {
-  card.addEventListener("click", () => {
-    const url = card.dataset.url;
-    input.value = url;
-    explore(url);
-  });
-});
-
-window.setTimeout(() => {
-  window.location.assign("/proxy");
-}, 5000);
-
-  },
-  "dependencies": {
-    "express": "^5.1.0",
-    "helmet": "^8.1.0",
-    "express-rate-limit": "^8.0.1"
+    return;
   }
-}
 
-PORT=3000
+  res.writeHead(404, { "Content-Type": "text/plain" });
+  res.end("404 - Page not found");
+});
 
-node_modules/
-.env
-.DS_Store
+server.listen(PORT, () => {
+  console.log("-----------------------------------");
+  console.log("  CampusWave is running!");
+  console.log("  http://localhost:" + PORT);
+  console.log("-----------------------------------");
+});
